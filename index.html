@@ -1,0 +1,60 @@
+import requests
+import time
+import threading
+
+TOKEN = input("Masukkan Token Bot Target: ").strip()
+BASE_URL = f"https://api.telegram.org/bot{TOKEN}"
+ADMIN_ID = 123456789  # GANTI KE ID TELEGRAM KAMU
+
+# Info Bot
+info = requests.get(f"{BASE_URL}/getMe").json()
+if info['ok']: print(f"\n[+] Terhubung ke: @{info['result']['username']}")
+else: exit("[!] Token Invalid!")
+
+state = {"is_locked": False, "lock_text": "Bot terkunci.", "last_id": None}
+
+def api_call(method, data):
+    return requests.post(f"{BASE_URL}/{method}", data=data).json()
+
+def bot_listener():
+    offset = 0
+    while True:
+        try:
+            resp = requests.get(f"{BASE_URL}/getUpdates?offset={offset}&timeout=10").json()
+            if resp['ok'] and resp['result']:
+                for update in resp['result']:
+                    offset = update['update_id'] + 1
+                    if 'message' in update:
+                        chat_id = update['message']['chat']['id']
+                        text = update['message'].get('text', '')
+                        if chat_id != ADMIN_ID:
+                            state["last_id"] = chat_id
+                            print(f"\n[!] PESAN DARI {chat_id}: {text}")
+                            if state["is_locked"]:
+                                api_call("sendMessage", {"chat_id": chat_id, "text": state["lock_text"]})
+        except: time.sleep(1)
+
+threading.Thread(target=bot_listener, daemon=True).start()
+
+while True:
+    print("\n--- DARK NIGHT ALL-IN-ONE ---")
+    print("1. Ubah Nama Bot")
+    print("2. Ubah About (Short Desc)")
+    print("3. Ubah Deskripsi")
+    print("4. Set Status Lock (Aktifkan/Nonaktifkan)")
+    print("5. Balas Pesan Terakhir (Target: {})".format(state["last_id"]))
+    print("6. Keluar")
+    
+    pilih = input("Pilih: ")
+    if pilih == '1': api_call("setMyName", {"name": input("Nama Baru: ")})
+    elif pilih == '2': api_call("setMyShortDescription", {"short_description": input("About Baru: ")})
+    elif pilih == '3': api_call("setMyDescription", {"description": input("Deskripsi Baru: ")})
+    elif pilih == '4':
+        state["lock_text"] = input("Masukkan kata-kata lock: ")
+        state["is_locked"] = input("Lock aktifkan? (y/n): ").lower() == 'y'
+    elif pilih == '5':
+        if state["last_id"]:
+            pesan = input("Pesan Balasan: ")
+            api_call("sendMessage", {"chat_id": state["last_id"], "text": pesan})
+        else: print("[!] Belum ada pesan masuk.")
+    elif pilih == '6': break
